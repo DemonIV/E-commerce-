@@ -1,0 +1,141 @@
+// Prisma Schema - Database yapısı
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Kategori modeli
+model Category {
+  id          String    @id @default(cuid())
+  name        String    // Kolyeler, Yüzükler, Bileklikler vb.
+  slug        String    @unique // URL için: kolyeler, yuzukler
+  description String?
+  imageUrl    String?
+  order       Int       @default(0) // Sıralama için
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// Ürün modeli
+model Product {
+  id          String   @id @default(cuid())
+  name        String   // Gümüş Kolye - Kalp Motifli
+  slug        String   @unique // gumus-kolye-kalp-motifli
+  description String   @db.Text // Uzun açıklama
+  price       Decimal  @db.Decimal(10, 2) // 299.99
+  oldPrice    Decimal? @db.Decimal(10, 2) // İndirim öncesi fiyat
+  stock       Int      @default(0)
+  weight      String?  // "5.2 gram"
+  purity      String?  // "925 Ayar"
+  
+  // Görseller (JSON array olarak)
+  images      String[] // ["image1.jpg", "image2.jpg"]
+  
+  // SEO için
+  metaTitle       String?
+  metaDescription String?
+  keywords        String[] // ["gümüş kolye", "925 ayar"]
+  
+  // İlişkiler
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  
+  // Özellikler
+  featured    Boolean  @default(false) // Öne çıkan ürün
+  isActive    Boolean  @default(true)
+  
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([categoryId])
+  @@index([slug])
+}
+
+// Sepet modeli (Guest kullanıcılar için session-based)
+model Cart {
+  id        String     @id @default(cuid())
+  sessionId String     @unique // Browser session ID
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+// Sepet ürünleri
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  
+  @@unique([cartId, productId])
+}
+
+// Sipariş modeli
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique // ORD-20240101-001
+  
+  // Müşteri bilgileri
+  customerName    String
+  customerEmail   String
+  customerPhone   String
+  
+  // Adres bilgileri
+  address         String
+  city            String
+  district        String
+  zipCode         String?
+  
+  // Fiyat bilgileri
+  subtotal        Decimal     @db.Decimal(10, 2)
+  shippingCost    Decimal     @db.Decimal(10, 2) @default(0)
+  total           Decimal     @db.Decimal(10, 2)
+  
+  // Ödeme bilgileri
+  paymentMethod   String      // "paytr"
+  paymentStatus   String      // "pending", "completed", "failed"
+  paytrToken      String?     // PayTR transaction token
+  
+  // Sipariş durumu
+  status          String      @default("pending") // pending, processing, shipped, delivered, cancelled
+  
+  items           OrderItem[]
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  @@index([orderNumber])
+  @@index([customerEmail])
+}
+
+// Sipariş ürünleri
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  price     Decimal  @db.Decimal(10, 2) // Sipariş anındaki fiyat
+  createdAt DateTime @default(now())
+}
+
+// Site ayarları
+model Settings {
+  id                String   @id @default(cuid())
+  key               String   @unique
+  value             String   @db.Text
+  updatedAt         DateTime @updatedAt
+}
